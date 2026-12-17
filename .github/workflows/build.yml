@@ -1,0 +1,51 @@
+name: Build SupraBit
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target SupraBit_VST3 --parallel 4
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R build/SupraBit_artefacts/Release/VST3/SupraBit.vst3 dist/
+          cd dist
+          cmake -E tar cf ../SupraBit-${{ matrix.name }}-VST3.zip --format=zip .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SupraBit-${{ matrix.name }}-VST3
+          path: SupraBit-${{ matrix.name }}-VST3.zip
+
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: SupraBit-${{ matrix.name }}-VST3.zip
